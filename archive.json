@@ -40,5 +40,11 @@
     "repo": "https://github.com/xenotech-x/signal-rtc",
     "path": "index.html",
     "cover": "cover.png"
+  },
+  {
+    "name": "JS News",
+    "repo": "https://github.com/xenotech-x/news",
+    "path": "index.html",
+    "cover": "cover.png"
   }
 ]
