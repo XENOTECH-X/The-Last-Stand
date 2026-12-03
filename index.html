@@ -120,10 +120,39 @@ async function load(s,peerId,done,fail,quiet){
   }
 }
 
+// ---- smooth image scaling (anti-aliasing) ----
+// browsers look pixelated/blurry when a big photo is squashed into a small box in one go.
+// so we shrink images ourselves in half-size steps (smooth), to 2x the size they're shown at.
+// only used for images on this page (covers + news), never for the apps loaded in the iframe.
+const loadImgEl=(u,cors)=>new Promise(res=>{const im=new Image();if(cors)im.crossOrigin="anonymous";im.onload=()=>res(im);im.onerror=()=>res(null);im.src=u});
+async function thumbFrom(im,dw){
+  if(im.naturalWidth<=dw)return null;
+  let src=im,cw=im.naturalWidth,ch=im.naturalHeight;
+  const th=Math.round(dw*ch/cw);
+  while(cw/2>dw){
+    const c=document.createElement("canvas");c.width=cw=Math.round(cw/2);c.height=ch=Math.round(ch/2);
+    const x=c.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(src,0,0,cw,ch);src=c;
+  }
+  const c=document.createElement("canvas");c.width=dw;c.height=th;
+  const x=c.getContext("2d");x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(src,0,0,dw,th);
+  const b=await new Promise(r=>c.toBlob(r,"image/png"));
+  return b?URL.createObjectURL(b):null;
+}
+// tries each url; returns {src:original url, thumb:smoothed url (or the original)} or null
+async function smoothSrc(urls,dw){
+  for(const u of urls){
+    let im=await loadImgEl(u,true),t=null;
+    if(im){try{t=await thumbFrom(im,dw)}catch{}}
+    else im=await loadImgEl(u,false); // no CORS: still show it, just unscaled
+    if(im&&im.naturalWidth)return{src:u,thumb:t||u,w:im.naturalWidth,h:im.naturalHeight};
+  }
+  return null;
+}
+
 function wireImg(img,s){
   const urls=[`https://cdn.jsdelivr.net/gh/${slug(s.repo)}@${CDN_REF}/${s.cover}`,`https://raw.githubusercontent.com/${slug(s.repo)}/refs/heads/${BRANCH}/${s.cover}`];
-  let i=0;img.src=urls[0];
-  img.onerror=()=>{if(++i<urls.length)img.src=urls[i];else img.parentNode.remove()};
+  const z=parseFloat(s.zoom)||2.5; // the cover is shown ~200px wide, then zoomed by z
+  smoothSrc(urls,Math.round(200*z*2)).then(r=>{if(r)img.src=r.thumb;else if(img.parentNode)img.parentNode.remove()});
 }
 
 function zoomLoad(fo,s){
@@ -167,9 +196,13 @@ function render(){
 // flip the sheet over: the main page is the front, the chat page is the back of the same piece of paper
 // scale the whole sheet so all of it fits on screen
 function fit(){
-  const f=$("fit"),H=f.offsetHeight,W=780;
+  const f=$("fit"),W=780;
+  f.style.zoom="";f.style.transform="";   // measure at real size
+  const H=f.offsetHeight;
   const s=Math.min((innerWidth-24)/W,(innerHeight-48)/H,1.3);
-  f.style.transform="scale("+s+")";
+  // zoom re-renders everything at the real size (sharp); transform:scale shrinks a flat bitmap (blurry)
+  if(CSS.supports("zoom","1"))f.style.zoom=s;
+  else f.style.transform="scale("+s+")";
   $("fitbox").style.width=W*s+"px";$("fitbox").style.height=H*s+"px";
 }
 new ResizeObserver(fit).observe($("fit"));
@@ -252,12 +285,17 @@ function newsPost(p){
   if(names.length){
     const w=document.createElement("div");w.className="npics";
     names.forEach(n=>{
-      const urls=newsUrls(n);let i=0;
       const a=document.createElement("a");a.className="npic";
-      const im=document.createElement("img");im.alt="";im.src=urls[0];
-      im.onerror=()=>{if(++i<urls.length)im.src=urls[i];else a.remove()};
-      a.onclick=()=>{const lb=$("lb");lb.firstElementChild.src=im.src;lb.style.display="flex"};
+      const im=document.createElement("img");im.alt="";
       a.appendChild(im);w.appendChild(a);
+      smoothSrc(newsUrls(n),600).then(r=>{
+        if(!r){a.remove();return}
+        const pw=Math.min(300,r.w),ph=Math.min(420,pw*r.h/r.w);   // keep the picture's real shape (no cropping)
+        a.style.width=pw+"px";
+        a.style.height=Math.max(1,Math.round(ph/35.5))*35.5+"px"; // snap to the ruled lines
+        im.src=r.thumb;
+        a.onclick=()=>{const lb=$("lb");lb.firstElementChild.src=r.src;lb.style.display="flex"}; // full-size original
+      });
     });
     d.appendChild(w);
   }
