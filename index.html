@@ -103,7 +103,8 @@ const isOld=s=>!!s.old||/\(old\)/i.test(s.name);
 const clean=n=>String(n).replace(/\s*\(old\)\s*/i," ").trim();
 const esc=t=>String(t||"").replace(/</g,"&lt;");
 let sites=[],html="";
-const chatSite=()=>sites.find(s=>!isOld(s)&&clean(s.name).toLowerCase().includes(CHAT_NAME.toLowerCase()));
+const isChat=s=>clean(s.name).toLowerCase().includes(CHAT_NAME.toLowerCase());
+const chatSite=()=>sites.find(s=>!isOld(s)&&isChat(s))||sites.find(s=>isOld(s)&&isChat(s));
 
 async function load(s,peerId,done,fail,quiet){
   // quiet: load the iframe hidden (paper + background stay visible), and only show it once it has loaded
@@ -190,7 +191,13 @@ function render(){
   });
   $("oldlist").innerHTML="";
   const olds=sites.filter(isOld);
-  olds.forEach(s=>$("oldlist").appendChild(row(s)));
+  olds.forEach(s=>{
+    $("oldlist").appendChild(row(s));
+    if(chatSite()===s){
+      const cl=document.createElement("div");cl.className="chatlink";cl.textContent="chat with someone";
+      cl.onclick=()=>setMode("chat");$("oldlist").appendChild(cl); // already on the back page: just switch it to the chat view
+    }
+  });
   $("oldbtn").style.display=olds.length?"":"none";
 }
 
@@ -218,17 +225,19 @@ function turn(toPeers,mode){
   p.classList.toggle("peers",toPeers);
   if(toPeers)curMode=mode;
   ang+=toPeers?(mode==="news"?180:-180):(curMode==="old"?180:-180);$("sheet").style.transform="rotateY("+ang+"deg)"; // opening: chat/old flip left, news flips right. closing: news and old stuff retrace their turn, chat keeps going left
-  if(toPeers){
-    const o=mode==="old", n=mode==="news";
-    $("peerpage").classList.toggle("nw",n);   // news page: back button on the right
-    $("back").textContent=n?"back \u2192":"\u2190 back";   // arrow points toward the page edge on news
-    $("pt").textContent=o?"OLD STUFF":n?"NEWS":"CHAT WITH SOMEONE";
-    $("live").style.display=(o||n)?"none":"";
-    $("oldlist").style.display=o?"block":"none";
-    $("news").style.display=n?"block":"none";
-    if(n){$("news").scrollTop=0;loadNews()}
-    else if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
-  }
+  if(toPeers)setMode(mode);
+}
+// fill the back page for "chat", "old" or "news"
+function setMode(mode){
+  const o=mode==="old", n=mode==="news";
+  $("peerpage").classList.toggle("nw",n);   // news page: back button on the right
+  $("back").textContent=n?"back \u2192":"\u2190 back";   // arrow points toward the page edge on news
+  $("pt").textContent=o?"OLD STUFF":n?"NEWS":"CHAT WITH SOMEONE";
+  $("live").style.display=(o||n)?"none":"";
+  $("oldlist").style.display=o?"block":"none";
+  $("news").style.display=n?"block":"none";
+  if(n){$("news").scrollTop=0;loadNews()}
+  else if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
 }
 $("back").onclick=()=>turn(false);
 $("oldbtn").onclick=()=>turn(true,"old");
