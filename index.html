@@ -210,12 +210,13 @@ addEventListener("resize",fit);
 document.fonts&&document.fonts.ready.then(fit);
 fit();
 
-let ang=0;
+let ang=0,curMode="";
 function turn(toPeers,mode){
   const p=$("paper");
   if(p.classList.contains("peers")===toPeers)return;
   p.classList.toggle("peers",toPeers);
-  ang+=(toPeers&&mode==="news")?180:-180;$("sheet").style.transform="rotateY("+ang+"deg)"; // chat/old flip left both ways; news flips right, and back retraces it
+  if(toPeers)curMode=mode;
+  ang+=toPeers?(mode==="news"?180:-180):(curMode==="old"?180:-180);$("sheet").style.transform="rotateY("+ang+"deg)"; // opening: chat/old flip left, news flips right. closing: news and old stuff retrace their turn, chat keeps going left
   if(toPeers){
     const o=mode==="old", n=mode==="news";
     $("pt").textContent=o?"OLD STUFF":n?"NEWS":"CHAT WITH SOMEONE";
