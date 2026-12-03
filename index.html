@@ -221,6 +221,7 @@ function turn(toPeers,mode){
   if(toPeers){
     const o=mode==="old", n=mode==="news";
     $("peerpage").classList.toggle("nw",n);   // news page: back button on the right
+    $("back").textContent=n?"back \u2192":"\u2190 back";   // arrow points toward the page edge on news
     $("pt").textContent=o?"OLD STUFF":n?"NEWS":"CHAT WITH SOMEONE";
     $("live").style.display=(o||n)?"none":"";
     $("oldlist").style.display=o?"block":"none";
