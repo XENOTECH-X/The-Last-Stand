@@ -177,28 +177,18 @@ function row(s){
   if(s.zoom)fo.querySelector(".pic").style.setProperty("--z",s.zoom);
   wireImg(fo.querySelector("img"),s);
   fo.onclick=()=>zoomLoad(fo,s);
+  fo._s=s;
   return fo;
 }
 
 function render(){
   $("cab").innerHTML="";
-  sites.filter(s=>!isOld(s)).forEach(s=>{
-    $("cab").appendChild(row(s));
-    if(chatSite()===s){
-      const cl=document.createElement("div");cl.className="chatlink";cl.textContent="chat with someone";
-      cl.onclick=()=>turn(true,"chat");$("cab").appendChild(cl);
-    }
-  });
+  sites.filter(s=>!isOld(s)).forEach(s=>$("cab").appendChild(row(s)));
   $("oldlist").innerHTML="";
   const olds=sites.filter(isOld);
-  olds.forEach(s=>{
-    $("oldlist").appendChild(row(s));
-    if(chatSite()===s){
-      const cl=document.createElement("div");cl.className="chatlink";cl.textContent="chat with someone";
-      cl.onclick=()=>setMode("chat");$("oldlist").appendChild(cl); // already on the back page: just switch it to the chat view
-    }
-  });
+  olds.forEach(s=>$("oldlist").appendChild(row(s)));
   $("oldbtn").style.display=olds.length?"":"none";
+  updateChatLinks(true);
 }
 
 // flip the sheet over: the main page is the front, the chat page is the back of the same piece of paper
@@ -263,9 +253,25 @@ function startStream(){
   };
 }
 
+const onlineIds = () => {const now=Date.now();return Object.keys(peersSeen).filter(id=>now-peersSeen[id]<EXPIRE)};
+
+// "chat with someone" only shows while someone is online: under the chat app on the front, and at the bottom of old stuff
+let linkOn=null;
+function updateChatLinks(force){
+  const on=!!chatSite()&&onlineIds().length>0;
+  if(!force&&on===linkOn)return;
+  linkOn=on;
+  document.querySelectorAll(".clink").forEach(e=>e.remove());
+  if(!on)return;
+  const mk=fn=>{const cl=document.createElement("div");cl.className="chatlink clink";cl.textContent="chat with someone";cl.onclick=fn;return cl};
+  const c=chatSite();
+  const fr=[...$("cab").children].find(e=>e._s===c);
+  if(fr)fr.after(mk(()=>turn(true,"chat")));
+  if($("oldlist").children.length)$("oldlist").appendChild(mk(()=>setMode("chat"))); // already on the back page: just switch it to the chat view
+}
+
 function showLive(){
-  const now = Date.now();
-  const ids = Object.keys(peersSeen).filter(id=>now-peersSeen[id]<EXPIRE);
+  const ids = onlineIds();
   const box = $("live");
   box.innerHTML = "<div class='hd'>" + (ids.length ? "ONLINE NOW (click to chat)" : "nobody online right now") + "</div>";
   ids.forEach(id=>{
@@ -275,6 +281,7 @@ function showLive(){
     d.onclick = () => { const c = chatSite(); if(c) load(c,id); else navigator.clipboard.writeText(id).catch(()=>{}); };
     box.appendChild(d);
   });
+  updateChatLinks();
 }
 
 // ---- news (remade natively on the back of the sheet) ----
