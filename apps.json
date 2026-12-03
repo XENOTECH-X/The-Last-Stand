@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Data Archive",
+    "repo": "https://github.com/xenotech-x/Data-Archive",
+    "path": "Data Archive.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "GX-GamesCrack X",
+    "repo": "https://github.com/xenotech-x/gx-gamescrack-x",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "UGSX (old)",
+    "repo": "https://github.com/xenotech-x/UGSX",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "GX-GamesCrack V2 (old)",
+    "repo": "https://github.com/xenotech-x/gx-v2",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "GX-GamesCrack (old)",
+    "repo": "https://github.com/xenotech-x/gx-gamescrack",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "GX-Launcher",
+    "repo": "https://github.com/xenotech-x/gx-launcher-mini",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "Signal RTC (old)",
+    "repo": "https://github.com/xenotech-x/signal-rtc",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "WebChat",
+    "repo": "https://github.com/xenotech-x/webchat",
+    "path": "index.html",
+    "cover": "cover.png"
+  },
+  {
+    "name": "JS News",
+    "repo": "https://github.com/xenotech-x/news",
+    "path": "index.html",
+    "cover": "cover.png"
+  }
+]
