@@ -42,6 +42,21 @@ body{overflow-x:hidden;margin:0;min-height:100vh;background-color:#4a3524;backgr
 #back:hover,.chatlink:hover{text-decoration:underline wavy #1a2a6c}
 .chatlink{margin:-4px 0 6px 0;padding-left:26px;font-size:28px;cursor:pointer;color:#1a2a6c}
 .chatlink:before{content:"\2192  "}
+#newsbtn{position:absolute;left:100px;bottom:10px;margin:0;padding:0 0 2px}
+#newsbtn:before{content:"\2190  "}
+#news{display:none;height:820px;overflow-y:auto;scrollbar-width:none;text-align:left}
+#news .hd{font-size:24px;opacity:.7;line-height:35.5px}
+.np{margin:0 0 35.5px}
+.np h2{margin:0;font-weight:normal;font-size:34px;line-height:35.5px;display:inline-block;border-bottom:3px solid #1a2a6c;border-radius:4px 40px 6px 30px/30px 6px 40px 4px;padding:0 10px 0 0}
+.np .date{font-size:20px;line-height:35.5px;opacity:.6}
+.np .body{font-size:26px;line-height:35.5px;overflow-wrap:anywhere}
+.np .body a{color:#1a2a6c;text-decoration:underline wavy #1a2a6c}
+.npics{display:flex;flex-wrap:wrap;gap:20px;padding-top:8px}
+.npic{display:block;width:300px;max-width:100%;height:213px;overflow:hidden;border:3px solid #222;border-radius:255px 15px 225px 15px/15px 225px 15px 255px;transform:rotate(-1.5deg);background:#fff;cursor:zoom-in}
+.npic:nth-child(even){transform:rotate(1.5deg)}
+.npic img{display:block;width:100%;height:100%;object-fit:cover}
+#lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:30;align-items:center;justify-content:center;cursor:zoom-out;padding:16px}
+#lb img{max-width:100%;max-height:100%;border:3px solid #fdfdf6;border-radius:6px}
 #modal{display:none;position:fixed;inset:0;background:#000;flex-direction:column;z-index:9}
 button{background:none;color:#1a2a6c;border:2px solid #1a2a6c;border-radius:255px 15px 225px 15px/15px 225px 15px 255px;font:22px "Patrick Hand","Segoe Print","Comic Sans MS",cursive;padding:0 14px;cursor:pointer}
 button:hover{background:#1a2a6c;color:#fdfdf6}
@@ -52,10 +67,11 @@ button:hover{background:#1a2a6c;color:#fdfdf6}
 iframe{flex:1;border:0;width:100%;background:#fff}
 </style></head><body>
 <div id="fitbox"><div id="fit"><div id="paper">
-<div id="sheet"><div id="main" class="face front"><div id="topbar"><i></i><b>THE LAST STAND</b></div><div id="cab"></div><div id="oldbtn" class="chatlink" style="display:none">old stuff</div><div id="copy">&#169; Jon Stearns 2026</div></div>
-<div id="peerpage" class="face back"><div id="back">← back</div><div class="ph"><span class="pt" id="pt">CHAT WITH SOMEONE</span></div><div id="live"></div><div id="oldlist"></div></div>
+<div id="sheet"><div id="main" class="face front"><div id="topbar"><i></i><b>THE LAST STAND</b></div><div id="cab"></div><div id="oldbtn" class="chatlink" style="display:none">old stuff</div><div id="newsbtn" class="chatlink">news</div><div id="copy">&#169; Jon Stearns 2026</div></div>
+<div id="peerpage" class="face back"><div id="back">← back</div><div class="ph"><span class="pt" id="pt">CHAT WITH SOMEONE</span></div><div id="live"></div><div id="oldlist"></div><div id="news"><div id="newsfeed"></div></div></div>
 </div></div></div></div>
 <div id="modal"><iframe id="frame" allow="fullscreen; camera; microphone; clipboard-read; clipboard-write; display-capture"></iframe></div>
+<div id="lb"><img alt=""></div>
 <script>
 // ---- EDIT HERE ----
 // repo that holds apps.json. each site in it names its own repo.
@@ -168,15 +184,18 @@ function turn(toPeers,mode){
   p.classList.toggle("peers",toPeers);
   ang-=180;$("sheet").style.transform="rotateY("+ang+"deg)"; // always the same direction, so it flips left both ways
   if(toPeers){
-    const o=mode==="old";
-    $("pt").textContent=o?"OLD STUFF":"CHAT WITH SOMEONE";
-    $("live").style.display=o?"none":"";
+    const o=mode==="old", n=mode==="news";
+    $("pt").textContent=o?"OLD STUFF":n?"NEWS":"CHAT WITH SOMEONE";
+    $("live").style.display=(o||n)?"none":"";
     $("oldlist").style.display=o?"block":"none";
-    if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
+    $("news").style.display=n?"block":"none";
+    if(n){$("news").scrollTop=0;loadNews()}
+    else if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
   }
 }
 $("back").onclick=()=>turn(false);
 $("oldbtn").onclick=()=>turn(true,"old");
+$("newsbtn").onclick=()=>turn(true,"news");
 
 // ---- live peers (from the text chat) ----
 const TOPIC = "jon-signal-7f3k2q9x";   // must match TOPIC in WebRTC-Text.html
@@ -211,6 +230,56 @@ function showLive(){
     box.appendChild(d);
   });
 }
+
+// ---- news (remade natively on the back of the sheet) ----
+const NEWS_REPO = "https://github.com/xenotech-x/news";
+const NEWS_JSON = "news.json";   // list of posts, or {"posts":[...]}; newest first
+const NEWS_IMG = "imgs";         // images live in <repo>/imgs/
+const nesc = t => String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const linkify = t => nesc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,"<br>");
+const newsUrls = n => /^https?:\/\//i.test(n) ? [n] : [
+  `https://raw.githubusercontent.com/${slug(NEWS_REPO)}/refs/heads/${BRANCH}/${NEWS_IMG}/${n}`,
+  `https://cdn.jsdelivr.net/gh/${slug(NEWS_REPO)}@${CDN_REF}/${NEWS_IMG}/${n}`];
+
+function newsPost(p){
+  const d=document.createElement("div");d.className="np";
+  let h="";
+  if(p.title)h+=`<h2>${nesc(p.title)}</h2>`;
+  if(p.date)h+=`<div class="date">${nesc(p.date)}</div>`;
+  if(p.text)h+=`<div class="body">${linkify(p.text)}</div>`;
+  d.innerHTML=h;
+  const names=[].concat(p.img||[],p.imgs||[]).filter(Boolean);
+  if(names.length){
+    const w=document.createElement("div");w.className="npics";
+    names.forEach(n=>{
+      const urls=newsUrls(n);let i=0;
+      const a=document.createElement("a");a.className="npic";
+      const im=document.createElement("img");im.alt="";im.src=urls[0];
+      im.onerror=()=>{if(++i<urls.length)im.src=urls[i];else a.remove()};
+      a.onclick=()=>{const lb=$("lb");lb.firstElementChild.src=im.src;lb.style.display="flex"};
+      a.appendChild(im);w.appendChild(a);
+    });
+    d.appendChild(w);
+  }
+  return d;
+}
+
+let newsLast="";
+async function loadNews(){
+  const box=$("newsfeed");
+  if(!newsLast)box.innerHTML="<div class='hd'>loading...</div>";
+  try{
+    const d=await (await get(NEWS_REPO,NEWS_JSON)).json();
+    const list=Array.isArray(d)?d:(d.posts||[]);
+    const sig=JSON.stringify(list);
+    if(sig===newsLast)return;
+    newsLast=sig;box.innerHTML="";
+    if(!list.length){box.innerHTML="<div class='hd'>nothing yet.</div>";return}
+    list.forEach(p=>box.appendChild(newsPost(p)));
+  }catch(e){if(!newsLast)box.innerHTML="<div class='hd'>Failed to load news.json</div>"}
+}
+$("lb").onclick=()=>{$("lb").style.display="none"};
+addEventListener("keydown",e=>{if(e.key==="Escape")$("lb").style.display="none"});
 
 // the normal page: live peers + apps.json. only runs if index.html fails to load
 function boot(){
