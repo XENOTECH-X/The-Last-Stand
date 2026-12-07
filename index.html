@@ -56,6 +56,7 @@ body{overflow-x:hidden;margin:0;min-height:100vh;background-color:#4a3524;backgr
 .npic{display:block;width:300px;max-width:100%;height:213px;overflow:hidden;border:3px solid #222;border-radius:255px 15px 225px 15px/15px 225px 15px 255px;transform:rotate(-1.5deg);background:#fff;cursor:zoom-in}
 .npic:nth-child(even){transform:rotate(1.5deg)}
 .npic img{display:block;width:100%;height:100%;object-fit:cover}
+.npic video{display:block;width:100%;height:100%;object-fit:cover;background:#000}
 #lb{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:30;align-items:center;justify-content:center;cursor:zoom-out;padding:16px}
 #lb img{max-width:100%;max-height:100%;border:3px solid #fdfdf6;border-radius:6px}
 #modal{display:none;position:fixed;inset:0;background:#000;flex-direction:column;z-index:9}
@@ -294,6 +295,16 @@ const newsUrls = n => /^https?:\/\//i.test(n) ? [n] : [
   `https://raw.githubusercontent.com/${slug(NEWS_REPO)}/refs/heads/${BRANCH}/${NEWS_IMG}/${n}`,
   `https://cdn.jsdelivr.net/gh/${slug(NEWS_REPO)}@${CDN_REF}/${NEWS_IMG}/${n}`];
 
+const isVid=n=>/\.(mp4|webm)$/i.test(n);
+// tries each url until one loads as a video; returns {src,w,h} or null
+async function probeVid(urls){
+  for(const u of urls){
+    const r=await new Promise(res=>{const v=document.createElement("video");v.preload="metadata";v.muted=true;v.onloadedmetadata=()=>res(v.videoWidth?{src:u,w:v.videoWidth,h:v.videoHeight}:null);v.onerror=()=>res(null);v.src=u});
+    if(r)return r;
+  }
+  return null;
+}
+
 function newsPost(p){
   const d=document.createElement("div");d.className="np";
   let h="";
@@ -306,6 +317,19 @@ function newsPost(p){
     const w=document.createElement("div");w.className="npics";
     names.forEach(n=>{
       const a=document.createElement("a");a.className="npic";
+      if(isVid(n)){
+        w.appendChild(a);a.style.cursor="default";
+        probeVid(newsUrls(n)).then(r=>{
+          if(!r){a.remove();return}
+          const pw=Math.min(300,r.w),ph=Math.min(420,pw*r.h/r.w);
+          a.style.width=pw+"px";
+          a.style.height=Math.max(1,Math.round(ph/35.5))*35.5+"px";
+          const v=document.createElement("video");
+          v.src=r.src;v.controls=true;v.muted=true;v.playsInline=true;v.preload="metadata";
+          a.appendChild(v);
+        });
+        return;
+      }
       const im=document.createElement("img");im.alt="";
       a.appendChild(im);w.appendChild(a);
       smoothSrc(newsUrls(n),600).then(r=>{
