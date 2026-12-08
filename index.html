@@ -399,6 +399,7 @@ function drawPager(){
   pg.classList.toggle("one",t<=1);pg.innerHTML="";
   const st=Math.max(1,Math.min(c-2,t-4)),en=Math.min(t,st+4);
   const mk=(txt,cls,fn)=>{const b=document.createElement("span");b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;pg.appendChild(b)};
+  if(c>1)mk("\u2190","pv",()=>newsGo(1));   // back to page 1
   for(let i=st;i<=en;i++)mk(i,i===c?"on":"",()=>newsGo(i));
   if(c<t)mk("\u2192","nx",()=>newsGo(c+1));
 }
@@ -507,6 +508,7 @@ new MutationObserver(syncHot).observe($("modal"),{attributes:true,attributeFilte
 // the normal page: live peers + apps.json. only runs if index.html fails to load
 function boot(){
   startStream(); showLive(); setInterval(showLive, 2000);
+  loadNews();   // fetch + measure the news in the background so it is ready the moment you flip to it
   get(INDEX_REPO,"apps.json").then(r=>r.json()).then(d=>{sites=d.sort((a,b)=>a.name.localeCompare(b.name));render()})
     .catch(e=>{$("cab").style.display="block";$("cab").textContent="Failed to load apps.json"});
 }
