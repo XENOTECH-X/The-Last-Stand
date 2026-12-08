@@ -67,13 +67,26 @@ button:hover{background:#1a2a6c;color:#fdfdf6}
 #zoom .ld{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding-bottom:40px;color:#fdfdf6;font:48px "Patrick Hand","Segoe Print","Comic Sans MS",cursive;text-shadow:0 2px 8px #000,0 0 18px #000;background:rgba(0,0,0,.35)}
 #zoom.plain{background:#000}
 iframe{flex:1;border:0;width:100%;background:#fff}
+#pager{display:none;position:absolute;left:0;right:0;bottom:44px;text-align:center;font-size:28px;line-height:30px;user-select:none}
+#peerpage.nw #pager{display:block}
+#peerpage.nw #pager.one{display:none}
+#pager span{display:inline-block;min-width:36px;margin:0 3px;padding:0 6px;cursor:pointer;color:#1a2a6c;border:2px solid #0000}
+#pager span.on{border-color:#1a2a6c;border-radius:255px 15px 225px 15px/15px 225px 15px 255px}
+#pager span:hover{text-decoration:underline wavy #1a2a6c}
+#pencil{display:none;position:absolute;z-index:6;width:90px;height:90px;pointer-events:none;filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35))}
+#pencil #pe{display:none}
+#pencil.er #pw{display:none}
+#pencil.er #pe{display:inline}
+#newsmeasure{position:absolute;left:30px;right:100px;top:0;visibility:hidden;pointer-events:none;text-align:left}
+#hot{display:none;position:fixed;left:0;bottom:0;width:14px;height:14px;z-index:50}
 </style></head><body>
 <div id="fitbox"><div id="fit"><div id="paper">
 <div id="sheet"><div id="main" class="face front"><div id="topbar"><i></i><b>THE LAST STAND</b></div><div id="cab"></div><div id="oldbtn" class="chatlink" style="display:none">old stuff</div><div id="newsbtn" class="chatlink">news</div><div id="copy">&#169; Jon Stearns 2026</div></div>
-<div id="peerpage" class="face back"><div id="back">← back</div><div class="ph"><span class="pt" id="pt">CHAT WITH SOMEONE</span></div><div id="live"></div><div id="oldlist"></div><div id="news"><div id="newsfeed"></div></div><div id="bcopy">&#169; Jon Stearns 2026</div></div>
+<div id="peerpage" class="face back"><div id="back">← back</div><div class="ph"><span class="pt" id="pt">CHAT WITH SOMEONE</span></div><div id="live"></div><div id="oldlist"></div><div id="news"><div id="newsfeed"></div></div><div id="pager"></div><div id="newsmeasure"></div><div id="pencil"><svg width="90" height="90" viewBox="-10 -80 90 90"><defs><g id="pb"><polygon points="0,0 22,-7 22,7" fill="#e6c79c" stroke="#222" stroke-width="1.5" stroke-linejoin="round"/><polygon points="0,0 6.5,-2.1 6.5,2.1" fill="#333"/><rect x="22" y="-7" width="58" height="14" fill="#f2c230" stroke="#222" stroke-width="1.5"/><path d="M22 -2.5H80M22 2.5H80" stroke="#c9972a" stroke-width="1"/><rect x="80" y="-7" width="8" height="14" fill="#b9bec4" stroke="#222" stroke-width="1.5"/><rect x="88" y="-7" width="12" height="14" rx="3" fill="#e58a96" stroke="#222" stroke-width="1.5"/></g></defs><g id="pw" transform="rotate(-45)"><use href="#pb"/></g><g id="pe" transform="rotate(-45)"><use href="#pb" transform="translate(100,0) scale(-1,1)"/></g></svg></div><div id="bcopy">&#169; Jon Stearns 2026</div></div>
 </div></div></div></div>
 <div id="modal"><iframe id="frame" allow="fullscreen; camera; microphone; clipboard-read; clipboard-write; display-capture"></iframe></div>
 <div id="lb"><img alt=""></div>
+<div id="hot"></div>
 <script>
 // ---- EDIT HERE ----
 // repo that holds apps.json. each site in it names its own repo.
@@ -107,7 +120,9 @@ let sites=[],html="";
 const isChat=s=>clean(s.name).toLowerCase().includes(CHAT_NAME.toLowerCase());
 const chatSite=()=>sites.find(s=>!isOld(s)&&isChat(s))||sites.find(s=>isOld(s)&&isChat(s));
 
+let appOpen=false,loadTok=0;   // appOpen: an app (not the wrapped site page itself) is showing in the modal
 async function load(s,peerId,done,fail,quiet){
+  appOpen=!quiet;const my=++loadTok;
   // quiet: load the iframe hidden (paper + background stay visible), and only show it once it has loaded
   if(!quiet)$("modal").style.display="flex";
   $("frame").srcdoc="<body style='background:#000'>";
@@ -115,9 +130,11 @@ async function load(s,peerId,done,fail,quiet){
     const dir=s.path.includes("/")?s.path.slice(0,s.path.lastIndexOf("/")+1):"";
     const base=`<base href="https://cdn.jsdelivr.net/gh/${slug(s.repo)}@${CDN_REF}/${dir}">`;
     html=await (await get(s.repo,s.path)).text();
+    if(my!==loadTok)return;   // closed (or replaced) while loading
     $("frame").onload=()=>{$("frame").onload=null;if(quiet)$("modal").style.display="flex";if(done)done();if(peerId)$("frame").contentWindow.postMessage({type:"connect",id:peerId},"*")};
     $("frame").srcdoc=base+POLY+html;
   }catch(e){
+    if(my!==loadTok)return;
     if(fail){fail();return}
     $("frame").srcdoc="<body style='background:#000;color:#1a2a6c;font:20px monospace'>404";if(done)done();
   }
@@ -227,10 +244,10 @@ function setMode(mode){
   $("live").style.display=(o||n)?"none":"";
   $("oldlist").style.display=o?"block":"none";
   $("news").style.display=n?"block":"none";
-  if(n){$("news").scrollTop=0;loadNews()}
+  if(n){$("news").scrollTop=0;newsPage=1;if(newsList.length){newsStop();newsFill(1);drawPager()}loadNews()}
   else if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
 }
-$("back").onclick=()=>turn(false);
+$("back").onclick=()=>{newsStop();turn(false)};
 $("oldbtn").onclick=()=>turn(true,"old");
 $("newsbtn").onclick=()=>turn(true,"news");
 
@@ -346,6 +363,113 @@ function newsPost(p){
   return d;
 }
 
+// ---- news pages: 5 page numbers above the copyright, sliding window, pencil erases + writes on page change ----
+const PEN_ERASE = 1300, PEN_WRITE = 3700;   // ms (5 seconds total)
+let newsList=[], newsPg=[], newsPage=1, newsAnim=null;   // newsPg: pages, each a list of post indexes
+const newsPages=()=>Math.max(1,newsPg.length);
+const newsNodes=n=>(newsPg[n-1]||[]).map(i=>newsPost(newsList[i]));
+
+// work out how tall each post really is (images included), then fill pages with as many whole posts as fit.
+// a post that would spill over the bottom moves, whole, to the next page.
+async function newsMeasure(list){
+  const m=$("newsmeasure");m.innerHTML="";
+  list.forEach(p=>m.appendChild(newsPost(p)));
+  const ready=()=>[...m.querySelectorAll(".npic")].every(a=>a.firstChild&&(a.firstChild.tagName==="VIDEO"||a.firstChild.getAttribute("src")));
+  const t0=Date.now();
+  while(!ready()&&Date.now()-t0<6000)await new Promise(r=>setTimeout(r,80));   // wait for the pictures to size themselves
+  const H=[...m.children].map(e=>e.offsetHeight);
+  m.innerHTML="";
+  return H;
+}
+function newsPaginate(H){
+  const limit=$("news").clientHeight||820,gap=35.5,pg=[];
+  let cur=[],used=0;
+  H.forEach((h,i)=>{
+    const need=cur.length?used+gap+h:h;
+    if(cur.length&&need>limit){pg.push(cur);cur=[i];used=h}else{cur.push(i);used=need}   // a post taller than a page still gets a page of its own
+  });
+  if(cur.length)pg.push(cur);
+  return pg;
+}
+function newsFill(n){const box=$("newsfeed");box.innerHTML="";newsNodes(n).forEach(x=>box.appendChild(x));$("news").scrollTop=0}
+
+// pages shown: 5 at a time; at page 4 the 1 drops off and 6 appears, and so on. arrow at the end = next page
+function drawPager(){
+  const pg=$("pager"),t=newsPages(),c=newsPage;
+  pg.classList.toggle("one",t<=1);pg.innerHTML="";
+  const st=Math.max(1,Math.min(c-2,t-4)),en=Math.min(t,st+4);
+  const mk=(txt,cls,fn)=>{const b=document.createElement("span");b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;pg.appendChild(b)};
+  for(let i=st;i<=en;i++)mk(i,i===c?"on":"",()=>newsGo(i));
+  if(c<t)mk("\u2192","nx",()=>newsGo(c+1));
+}
+function newsGo(n){
+  if(n<1||n>newsPages()||n===newsPage)return;
+  newsStop();newsPage=n;drawPager();newsFlip(n);
+}
+
+// wrap every visible character of a page in a span so it can be erased / written one at a time
+function newsPrep(root){
+  const chars=[],h2=[],pics=[...root.querySelectorAll(".npics")],tns=[];
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  while(w.nextNode())tns.push(w.currentNode);
+  tns.forEach(tn=>{
+    if(tn.parentNode.closest(".npics"))return;
+    const fr=document.createDocumentFragment();let buf="";
+    for(const ch of tn.nodeValue){
+      if(/\s/.test(ch))buf+=ch;
+      else{
+        if(buf){fr.appendChild(document.createTextNode(buf));buf=""}
+        const sp=document.createElement("span");sp.textContent=ch;chars.push(sp);fr.appendChild(sp);
+      }
+    }
+    if(buf)fr.appendChild(document.createTextNode(buf));
+    tn.parentNode.replaceChild(fr,tn);
+  });
+  root.querySelectorAll("h2").forEach(el=>{const l=el.querySelectorAll("span");if(l.length)h2.push({el,end:chars.indexOf(l[l.length-1])})});
+  pics.forEach(e=>e.style.transition="opacity .6s");
+  return{chars,h2,pics,done:0};
+}
+function newsHide(X){X.chars.forEach(c=>c.style.opacity=0);X.h2.forEach(h=>h.el.style.borderBottomColor="transparent");X.pics.forEach(e=>e.style.opacity=0)}
+
+// one frame of erasing (write=false) or writing (write=true); p = 0..1. moves the pencil to the current character
+function newsSweep(X,p,write,now){
+  const N=X.chars.length,pen=$("pencil");
+  if(!N){pen.style.display="none";return}
+  const f=p*N,k=Math.min(N,Math.floor(f));
+  for(;X.done<k;X.done++)X.chars[X.done].style.opacity=write?1:0;
+  X.h2.forEach(h=>h.el.style.borderBottomColor=(write?X.done>h.end:X.done<=h.end)?"":"transparent");
+  X.pics.forEach(e=>e.style.opacity=write?(p>=.9?1:0):(p>0?0:1));
+  const r=X.chars[Math.min(N-1,k)].getBoundingClientRect(),fr=f-k;
+  let x=r.left+r.width*fr,y;
+  if(write)y=r.bottom-r.height*.2+Math.sin(now/70)*1.5;
+  else{x+=Math.sin(now/45)*7;y=r.top+r.height*.6+Math.cos(now/60)*3}   // scrub back and forth
+  const pp=$("peerpage"),pr=pp.getBoundingClientRect(),z=pr.width/pp.offsetWidth||1;
+  pen.className=write?"":"er";pen.style.display="block";
+  pen.style.left=((x-pr.left)/z-10)+"px";pen.style.top=((y-pr.top)/z-80)+"px";
+}
+// stop any running animation and show the page it was heading to, fully written
+function newsStop(){if(newsAnim)newsAnim.stop()}
+function newsFlip(n){
+  const box=$("newsfeed"),A=newsPrep(box);
+  let X=A,write=false,t0=performance.now();
+  const anim=newsAnim={raf:0,stop(){cancelAnimationFrame(anim.raf);newsAnim=null;$("pencil").style.display="none";newsFill(newsPage)}};
+  const startWrite=now=>{
+    box.innerHTML="";newsNodes(n).forEach(x=>box.appendChild(x));
+    X=newsPrep(box);newsHide(X);write=true;t0=now;
+  };
+  if(!A.chars.length)startWrite(t0);
+  const tick=now=>{
+    const p=Math.max(0,Math.min(1,(now-t0)/(write?PEN_WRITE:PEN_ERASE)));   // rAF time can be a hair before t0
+    newsSweep(X,p,write,now);
+    if(p>=1){
+      if(!write){startWrite(now)}
+      else{newsAnim=null;$("pencil").style.display="none";return}
+    }
+    anim.raf=requestAnimationFrame(tick);
+  };
+  anim.raf=requestAnimationFrame(tick);
+}
+
 let newsLast="";
 async function loadNews(){
   const box=$("newsfeed");
@@ -355,13 +479,25 @@ async function loadNews(){
     const list=Array.isArray(d)?d:(d.posts||[]);
     const sig=JSON.stringify(list);
     if(sig===newsLast)return;
-    newsLast=sig;box.innerHTML="";
-    if(!list.length){box.innerHTML="<div class='hd'>nothing yet.</div>";return}
-    list.forEach(p=>box.appendChild(newsPost(p)));
+    if(!list.length){newsLast=sig;newsList=[];newsPg=[];newsStop();box.innerHTML="<div class='hd'>nothing yet.</div>";drawPager();return}
+    const H=await newsMeasure(list);
+    newsLast=sig;newsList=list;newsPg=newsPaginate(H);newsStop();
+    newsPage=Math.min(newsPage,newsPages());newsFill(newsPage);drawPager();
   }catch(e){if(!newsLast)box.innerHTML="<div class='hd'>Failed to load news.json</div>"}
 }
 $("lb").onclick=()=>{$("lb").style.display="none"};
 addEventListener("keydown",e=>{if(e.key==="Escape")$("lb").style.display="none"});
+
+// ---- hot corner: put the mouse in the bottom-left corner and double click to close the open app ----
+function syncHot(){$("hot").style.display=(appOpen&&$("modal").style.display==="flex")?"block":"none"}
+function closeApp(){
+  loadTok++;appOpen=false;
+  document.querySelectorAll("#zoom").forEach(z=>z.remove());
+  $("frame").onload=null;$("frame").srcdoc="<body style='background:#000'>";
+  $("modal").style.display="none";syncHot();
+}
+$("hot").ondblclick=closeApp;
+new MutationObserver(syncHot).observe($("modal"),{attributes:true,attributeFilter:["style"]});
 
 // the normal page: live peers + apps.json. only runs if index.html fails to load
 function boot(){
