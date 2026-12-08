@@ -78,8 +78,6 @@ iframe{flex:1;border:0;width:100%;background:#fff}
 #pencil.er #pw{display:none}
 #pencil.er #pe{display:inline}
 #newsmeasure{position:absolute;left:30px;right:100px;top:0;visibility:hidden;pointer-events:none;text-align:left}
-.folder .pic,.npic{position:relative}
-.scr{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #hot{display:none;position:fixed;left:0;bottom:0;width:14px;height:14px;z-index:50}
 </style></head><body>
 <div id="fitbox"><div id="fit"><div id="paper">
@@ -141,115 +139,6 @@ async function load(s,peerId,done,fail,quiet){
     $("frame").srcdoc="<body style='background:#000;color:#1a2a6c;font:20px monospace'>404";if(done)done();
   }
 }
-
-// ---- scribble: pictures get scribbled into / out of existence with a pencil ----
-// a thick zigzag "scribble" path reveals (in) or wipes away (out) the picture, with thin graphite lines drawn on top that fade after.
-const SCR=new Set();
-const scribCancel=g=>{[...SCR].forEach(j=>{if(!g||j.group===g)j.cancel()})};
-const REDUCED=window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches;
-function scribPath(W,H,lw){
-  const pts=[],step=lw*.34;
-  let x=-lw*.3,y=-lw*.25,dir=1;
-  pts.push([x,y]);
-  while(y<H+lw*.5){
-    const nx=dir>0?W+lw*.3+Math.random()*lw*.2:-lw*.3-Math.random()*lw*.2;
-    const ny=y+step*(.75+Math.random()*.5);
-    const n=Math.max(4,Math.round(Math.abs(nx-x)/18));
-    for(let i=1;i<=n;i++){
-      const t=i/n,j=i<n?(Math.random()-.5)*lw*.12:0;
-      pts.push([x+(nx-x)*t+j,y+(ny-y)*t+j]);
-    }
-    x=nx;y=ny;dir=-dir;
-  }
-  const cum=[0];
-  for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
-  return{pts,cum};
-}
-// el: a picture box containing an <img> (or a <video>, which just fades). mode: "in" | "out"
-// o: {delay,dur,group,z,filt}  (z/filt match the zoom + grayscale look of the cover pictures)
-function scrib(el,mode,o){
-  o=o||{};
-  const out=mode==="out",img=el.querySelector("img"),dur=o.dur||1000;
-  if(!img||REDUCED){
-    el.style.transition="opacity .6s";
-    if(!out)el.style.opacity="0";
-    setTimeout(()=>{el.style.opacity=out?"0":"1";if(img)img.style.opacity=out?"0":""},(o.delay||0)+30);
-    return null;
-  }
-  const job={group:o.group,dead:false,raf:0,tid:0};
-  SCR.add(job);
-  if(!out){img.style.opacity="0";el.style.opacity="";el.style.background="transparent";el.style.borderColor="transparent"}
-  let view=null,ink=null;
-  const cleanup=final=>{
-    job.dead=true;cancelAnimationFrame(job.raf);clearTimeout(job.tid);SCR.delete(job);
-    if(view)view.remove();
-    if(out){img.style.opacity="0";el.style.background="transparent";el.style.borderColor="transparent"}
-    else{img.style.opacity="";el.style.background="";el.style.transition="border-color .5s";el.style.borderColor="";setTimeout(()=>{el.style.transition=""},600)}
-    if(ink){
-      if(final){const k=ink;k.style.transition="opacity .7s";k.style.opacity="0";setTimeout(()=>k.remove(),750)}
-      else ink.remove();
-    }
-  };
-  job.cancel=()=>cleanup(false);
-  const ready=()=>img.getAttribute("src")&&img.complete&&img.naturalWidth;
-  const start=()=>{
-    const W=el.clientWidth,H=el.clientHeight;
-    if(!W||!H){cleanup(true);return}
-    const S=2.5,cw=Math.round(W*S),ch=Math.round(H*S);
-    const mk=()=>{const c=document.createElement("canvas");c.width=cw;c.height=ch;return c};
-    const mask=mk();view=mk();ink=mk();
-    view.className=ink.className="scr";
-    el.appendChild(view);el.appendChild(ink);
-    const mc=mask.getContext("2d"),vc=view.getContext("2d"),ic=ink.getContext("2d");
-    mc.scale(S,S);ic.scale(S,S);
-    const lw=Math.max(14,Math.min(40,Math.min(W,H)/5));
-    const P=scribPath(W,H,lw);
-    mc.lineCap=mc.lineJoin=ic.lineCap=ic.lineJoin="round";
-    mc.lineWidth=lw;mc.strokeStyle="#000";
-    if(out){mc.fillStyle="#000";mc.fillRect(0,0,W,H);mc.globalCompositeOperation="destination-out"}
-    ic.strokeStyle="rgba(40,46,68,.72)";
-    const jit=()=>(Math.random()-.5)*2.6;
-    const seg=(a,b)=>{
-      mc.beginPath();mc.moveTo(a[0],a[1]);mc.lineTo(b[0],b[1]);mc.stroke();
-      ic.lineWidth=1.6;ic.beginPath();ic.moveTo(a[0],a[1]);ic.lineTo(b[0],b[1]);ic.stroke();
-      ic.lineWidth=.9;ic.globalAlpha=.5;ic.beginPath();ic.moveTo(a[0]+jit(),a[1]+jit());ic.lineTo(b[0]+jit(),b[1]+jit());ic.stroke();ic.globalAlpha=1;
-    };
-    const draw=()=>{
-      vc.globalCompositeOperation="source-over";vc.clearRect(0,0,cw,ch);
-      vc.drawImage(mask,0,0);
-      vc.globalCompositeOperation="source-in";
-      const iw=img.naturalWidth,ih=img.naturalHeight,k=Math.max(cw/iw,ch/ih)*(o.z||1);
-      vc.save();if(o.filt)vc.filter="grayscale(1) contrast(1.35) brightness(1.5)";
-      vc.drawImage(img,(cw-iw*k)/2,(ch-ih*k)/2,iw*k,ih*k);vc.restore();
-      vc.globalCompositeOperation="source-over";
-    };
-    img.style.opacity="0";
-    if(out){el.style.transition="border-color .4s";el.style.background="transparent";el.style.borderColor="transparent"}
-    draw();
-    const t0=performance.now(),total=P.cum[P.cum.length-1];
-    let idx=1;
-    const tick=now=>{
-      if(job.dead)return;
-      const p=Math.max(0,Math.min(1,(now-t0)/dur)),L=(.5-.5*Math.cos(Math.PI*p))*total;
-      let moved=false;
-      while(idx<P.pts.length&&P.cum[idx]<=L){seg(P.pts[idx-1],P.pts[idx]);idx++;moved=true}
-      if(moved)draw();
-      if(p>=1){cleanup(true);return}
-      job.raf=requestAnimationFrame(tick);
-    };
-    job.raf=requestAnimationFrame(tick);
-  };
-  const t00=performance.now();
-  const wait=()=>{
-    if(job.dead)return;
-    if(ready())return start();
-    if(performance.now()-t00>5000){cleanup(true);return}
-    job.raf=requestAnimationFrame(wait);
-  };
-  job.tid=setTimeout(wait,o.delay||0);
-  return job;
-}
-const scribIn=(el,o)=>scrib(el,"in",o),scribOut=(el,o)=>scrib(el,"out",o);
 
 // ---- smooth image scaling (anti-aliasing) ----
 // browsers look pixelated/blurry when a big photo is squashed into a small box in one go.
@@ -355,7 +244,7 @@ function setMode(mode){
   $("live").style.display=(o||n)?"none":"";
   $("oldlist").style.display=o?"block":"none";
   $("news").style.display=n?"block":"none";
-  if(n){$("news").scrollTop=0;newsPage=1;if(newsList.length){newsStop();newsFill(1,true);drawPager()}loadNews()}
+  if(n){$("news").scrollTop=0;newsPage=1;if(newsList.length){newsStop();$("newsfeed").innerHTML="";drawPager();newsOpenT=setTimeout(()=>{if(newsOpen())newsFlip(1)},450)}loadNews()}
   else if(!o){$("live").innerHTML="<div class='hd'>looking...</div>";showLive()}
 }
 $("back").onclick=()=>{newsStop();turn(false)};
@@ -502,10 +391,7 @@ function newsPaginate(H){
   if(cur.length)pg.push(cur);
   return pg;
 }
-function newsFill(n,anim){
-  const box=$("newsfeed");box.innerHTML="";newsNodes(n).forEach(x=>box.appendChild(x));$("news").scrollTop=0;
-  if(anim)box.querySelectorAll(".npic").forEach((e,i)=>scribIn(e,{delay:550+i*180,dur:1000,group:"news"}));   // pictures scribble in when the page opens
-}
+function newsFill(n){const box=$("newsfeed");box.innerHTML="";newsNodes(n).forEach(x=>box.appendChild(x));$("news").scrollTop=0}
 
 // pages shown: 5 at a time; at page 4 the 1 drops off and 6 appears, and so on. arrow at the end = next page
 function drawPager(){
@@ -523,7 +409,7 @@ function newsGo(n){
 
 // wrap every visible character of a page in a span so it can be erased / written one at a time
 function newsPrep(root){
-  const chars=[],h2=[],pics=[...root.querySelectorAll(".npic")],tns=[];
+  const chars=[],h2=[],pics=[...root.querySelectorAll(".npics")],tns=[];
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   while(w.nextNode())tns.push(w.currentNode);
   tns.forEach(tn=>{
@@ -540,6 +426,7 @@ function newsPrep(root){
     tn.parentNode.replaceChild(fr,tn);
   });
   root.querySelectorAll("h2").forEach(el=>{const l=el.querySelectorAll("span");if(l.length)h2.push({el,end:chars.indexOf(l[l.length-1])})});
+  pics.forEach(e=>e.style.transition="opacity .6s");
   return{chars,h2,pics,done:0};
 }
 function newsHide(X){X.chars.forEach(c=>c.style.opacity=0);X.h2.forEach(h=>h.el.style.borderBottomColor="transparent");X.pics.forEach(e=>e.style.opacity=0)}
@@ -547,14 +434,11 @@ function newsHide(X){X.chars.forEach(c=>c.style.opacity=0);X.h2.forEach(h=>h.el.
 // one frame of erasing (write=false) or writing (write=true); p = 0..1. moves the pencil to the current character
 function newsSweep(X,p,write,now){
   const N=X.chars.length,pen=$("pencil");
-  X.pics.forEach((e,i)=>{   // each picture gets scribbled out / in, one after another
-    if(e._st)return;
-    if(p>=(write?.3+i*.13:i*.06)){e._st=1;(write?scribIn:scribOut)(e,{dur:write?1100:750,group:"news"})}
-  });
   if(!N){pen.style.display="none";return}
   const f=p*N,k=Math.min(N,Math.floor(f));
   for(;X.done<k;X.done++)X.chars[X.done].style.opacity=write?1:0;
   X.h2.forEach(h=>h.el.style.borderBottomColor=(write?X.done>h.end:X.done<=h.end)?"":"transparent");
+  X.pics.forEach(e=>e.style.opacity=write?(p>=.9?1:0):(p>0?0:1));
   const r=X.chars[Math.min(N-1,k)].getBoundingClientRect(),fr=f-k;
   let x=r.left+r.width*fr,y;
   if(write)y=r.bottom-r.height*.2+Math.sin(now/70)*1.5;
@@ -564,13 +448,14 @@ function newsSweep(X,p,write,now){
   pen.style.left=((x-pr.left)/z-10)+"px";pen.style.top=((y-pr.top)/z-80)+"px";
 }
 // stop any running animation and show the page it was heading to, fully written
-function newsStop(){if(newsAnim)newsAnim.stop();scribCancel("news")}
+let newsOpenT=0;
+const newsOpen=()=>$("paper").classList.contains("peers")&&$("news").style.display==="block";
+function newsStop(){clearTimeout(newsOpenT);if(newsAnim)newsAnim.stop()}
 function newsFlip(n){
   const box=$("newsfeed"),A=newsPrep(box);
   let X=A,write=false,t0=performance.now();
   const anim=newsAnim={raf:0,stop(){cancelAnimationFrame(anim.raf);newsAnim=null;$("pencil").style.display="none";newsFill(newsPage)}};
   const startWrite=now=>{
-    scribCancel("news");
     box.innerHTML="";newsNodes(n).forEach(x=>box.appendChild(x));
     X=newsPrep(box);newsHide(X);write=true;t0=now;
   };
@@ -600,7 +485,9 @@ async function loadNews(){
     const first=!newsLast;
     const H=await newsMeasure(list);
     newsLast=sig;newsList=list;newsPg=newsPaginate(H);newsStop();
-    newsPage=Math.min(newsPage,newsPages());newsFill(newsPage,first);drawPager();
+    newsPage=Math.min(newsPage,newsPages());
+    if(first&&newsOpen()){box.innerHTML="";drawPager();newsFlip(newsPage)}   // first time on the news page: the pencil writes it
+    else{newsFill(newsPage);drawPager()}
   }catch(e){if(!newsLast)box.innerHTML="<div class='hd'>Failed to load news.json</div>"}
 }
 $("lb").onclick=()=>{$("lb").style.display="none"};
